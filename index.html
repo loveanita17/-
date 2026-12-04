@@ -12,7 +12,7 @@
   <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
     <header class="bg-indigo-900 text-white px-6 py-5">
       <h1 class="text-2xl font-bold tracking-wide">業務截圖排程格式化與整理工具</h1>
-      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.15)</p>
+      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.17)</p>
     </header>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-6">
@@ -103,12 +103,20 @@
     }
 
     function extractMaterialNote(text) {
-      // 匹配如 (3個素材)、(兩個素材)、(有三種素材)、(GIF檔要截5張圖)
       const m = text.match(/[\(（](?:有)?([一二兩三四五六七八九十\d]+)(?:個|種|張)(?:素材|圖)[^\)）]*[\)）]/);
       if (!m) return '';
       const rawNum = m[1];
       const num = /^\d+$/.test(rawNum) ? parseInt(rawNum, 10) : (CN_NUM_MAP[rawNum] || rawNum);
       return `(${num}個素材要截${num}張圖)`;
+    }
+
+    function extractExtraNotes(text) {
+      const notes = [];
+      const previewMatch = text.match(/(?:天空)?\d{1,2}\/\d{1,2}要開預覽/g);
+      if (previewMatch) {
+        notes.push(...previewMatch);
+      }
+      return notes;
     }
 
     function processData() {
@@ -149,21 +157,19 @@
           const dates = parseDates(clean);
           if (dates.length === 0) return;
 
-          // 擷取素材數量備註
           const materialNote = extractMaterialNote(clean);
+          const extraNotes = extractExtraNotes(clean);
 
-          // 時間標記偵測（AM09:00、每日早上9點、每日早上9點起、早上9點起、9點起）
           const hasTime = /(?:AM0?9(?::00)?|(?:每日)?早上?9點(?:起)?|09:00起?)/i.test(clean);
           const timePrefix = hasTime ? '09:00起：' : '';
 
-          // 清除時間與走期等尾綴
           clean = clean
+            .replace(/[\-\–—，,\s]*(?:天空)?\d{1,2}\/\d{1,2}要開預覽/g, '')
             .replace(/[\-\–—，,\s]*(?:每日)?早上?9點(?:起)?/g, '')
             .replace(/[\-\–—，,\s]*AM0?9(?::00)?/gi, '')
             .replace(/[\-\–—，,\s]*走期[：:][^\s]+/g, '')
             .trim();
 
-          // 關鍵字與 MTOP 轉換
           clean = clean.replace(/【一般文字撰稿】/g, '新聞稿');
           clean = clean
             .replace(/M-?TOP\s*1/gi, '__MTOP1__')
@@ -172,11 +178,9 @@
 
           const isIG = /IG|限時動態/i.test(clean);
 
-          // 抓取 12 碼案號
           const codeMatch = clean.match(/(\d{12})/);
           const code = codeMatch ? codeMatch[1] : '';
 
-          // 提取案名與後續段落
           let afterCode = clean;
           if (code) {
             const idx = clean.indexOf(code);
@@ -186,12 +190,12 @@
           let projName = '';
           let detailPart = afterCode;
 
-          // 特殊專案：115年媒體行銷採購委託專業服務案-第二期第二階段-...
           if (afterCode.includes('115年媒體行銷採購委託專業服務案') && afterCode.includes('第二期第二階段')) {
             const stageIdx = afterCode.indexOf('第二期第二階段');
-            const baseTitle = afterCode.substring(0, stageIdx).replace(/[\-–—]+$/, '').trim();
-            projName = code ? `${baseTitle}第二期第二階段(${code})` : `${baseTitle}第二期第二階段`;
-            detailPart = afterCode.substring(stageIdx).trim();
+            const stageEndIdx = stageIdx + '第二期第二階段'.length;
+            const baseTitle = afterCode.substring(0, stageEndIdx).trim();
+            projName = code ? `${baseTitle}(${code})` : baseTitle;
+            detailPart = afterCode.substring(stageEndIdx).replace(/^[\-–—\s]+/, '').trim();
           } else {
             const firstDashIdx = afterCode.search(/[\-–—]/);
             const rawTitle = firstDashIdx >= 0 ? afterCode.substring(0, firstDashIdx) : afterCode;
@@ -203,11 +207,9 @@
             detailPart = firstDashIdx >= 0 ? afterCode.substring(firstDashIdx + 1).trim() : '';
           }
 
-          // 提取篇數
           const chapterM = clean.match(/（(第.*?篇)）|\((第.*?篇)\)/);
           const chapterStr = chapterM ? ` (${chapterM[1] || chapterM[2]})` : '';
 
-          // 處理版位細節
           let subItems = [];
           if (isIG) {
             subItems.push(`新聞雲_IG限時動態 <span style="color: red;">(務必記得截圖，限動會於24小時後會不見)</span>`);
@@ -218,7 +220,6 @@
               subItems.push(`PC+M-SITE播吧_精選影音`);
             }
           } else {
-            // 移除日期區間、素材括號、篇數括號
             let cleanedDetail = detailPart
               .replace(/\d{1,2}\/\d{1,2}(?:\s*[\~\-–—]\s*(?:\d{1,2}\/)?\d{1,2})?/g, '')
               .replace(/[\(（](?:有)?[一二兩三四五六七八九十\d]+(?:個|種|張)(?:素材|圖)[^\)）]*[\)）]/g, '')
@@ -226,7 +227,6 @@
               .replace(/\(\d+\)/g, '')
               .trim();
 
-            // 保護不拆段的版位名稱（例如：旅遊雲 PC+M新聞內頁推薦行程）
             const protectedPhrases = [];
             cleanedDetail = cleanedDetail.replace(/旅遊雲\s*PC\+M新聞內頁推薦行程/g, match => {
               const token = `__PROTECTED_${protectedPhrases.length}__`;
@@ -234,7 +234,6 @@
               return token;
             });
 
-            // 依頓號、逗號、全形/半形空白切分多版位
             let parts = cleanedDetail
               .split(/[、,]+|\s{2,}|\s+(?=(?:新聞雲APP_|M全網|APP新聞頁|旅遊_側欄|__MTOP|__PROTECTED_))/)
               .map(p => p.replace(/^[\-–—\s]+|[\-–—\s]+$/g, '').trim())
@@ -258,6 +257,9 @@
               if (materialNote) {
                 formatted += isPlatform115 ? `--${materialNote}` : `-${materialNote}`;
               }
+              if (extraNotes.length > 0 && /天空|大看板/.test(p)) {
+                formatted += ` (${extraNotes.join('、')})`;
+              }
               subItems.push(formatted);
             });
           }
@@ -266,7 +268,6 @@
             subItems.push((hasTime ? timePrefix : '') + clean);
           }
 
-          // 還原 MTOP 標籤
           subItems = subItems.map(item =>
             item
               .replace(/__MTOP1__/g, '(M)全網_TOP推廣1')
@@ -294,7 +295,6 @@
           });
         });
 
-        // 產生預覽 HTML（主標題置中，相關資訊前空一行）
         let html = `<h2 style="text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 14pt; font-family: Microsoft JhengHei, sans-serif;">2026 業務截圖安排</h2>`;
 
         const sortedDates = Object.keys(scheduleByDate).sort((a, b) => {
