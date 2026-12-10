@@ -12,7 +12,7 @@
   <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
     <header class="bg-indigo-900 text-white px-6 py-5">
       <h1 class="text-2xl font-bold tracking-wide">業務截圖排程格式化與整理工具</h1>
-      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.18)</p>
+      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.20)</p>
     </header>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-6">
@@ -176,7 +176,8 @@
             .replace(/M-?TOP\s*2/gi, '__MTOP2__');
           clean = clean.replace(/全網_新聞中_巨幅\s*[\(（]滿版[\)）]/g, '全網_新聞中_巨幅');
 
-          const isIG = /IG|限時動態/i.test(clean);
+          const isTravelIGPost = /旅遊雲\s*IG\s*客供圖文|旅遊雲IG客供圖文/i.test(clean);
+          const isIG = !isTravelIGPost && /IG|限時動態/i.test(clean);
 
           const codeMatch = clean.match(/(\d{12})/);
           const code = codeMatch ? codeMatch[1] : '';
@@ -211,7 +212,9 @@
           const chapterStr = chapterM ? ` (${chapterM[1] || chapterM[2]})` : '';
 
           let subItems = [];
-          if (isIG) {
+          if (isTravelIGPost) {
+            subItems.push((hasTime ? timePrefix : '') + `旅遊雲IG貼文(客供圖文)`);
+          } else if (isIG) {
             subItems.push(`新聞雲_IG限時動態 <span style="color: red;">(務必記得截圖，限動會於24小時後會不見)</span>`);
           } else if (clean.includes('AD、播吧、短影') || (clean.includes('影音廣編AD') && clean.includes('短影'))) {
             subItems.push(`PC首頁&M內頁_短影`);
@@ -284,7 +287,6 @@
             });
 
             if (existingProj) {
-              // 關鍵修正：只合併進當天專案的清單，絕不修改當前這一行的 subItems 陣列
               existingProj.items = [...new Set([...existingProj.items, ...subItems])];
             } else {
               scheduleByDate[d].push({
