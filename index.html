@@ -12,7 +12,7 @@
   <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
     <header class="bg-indigo-900 text-white px-6 py-5">
       <h1 class="text-2xl font-bold tracking-wide">業務截圖排程格式化與整理工具</h1>
-      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.17)</p>
+      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.18)</p>
     </header>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-6">
@@ -236,11 +236,11 @@
 
             let parts = cleanedDetail
               .split(/[、,]+|\s{2,}|\s+(?=(?:新聞雲APP_|M全網|APP新聞頁|旅遊_側欄|__MTOP|__PROTECTED_))/)
-              .map(p => p.replace(/^[\-–—\s]+|[\-–—\s]+$/g, '').trim())
+              .map(p => p.replace(/^[\-–—_\s]+|[\-–—_\s]+$/g, '').trim())
               .filter(p => p && !/^第.*?篇$/.test(p));
 
             if (parts.length === 0 && cleanedDetail) {
-              parts = [cleanedDetail.replace(/^[\-–—\s]+|[\-–—\s]+$/g, '').trim()];
+              parts = [cleanedDetail.replace(/^[\-–—_\s]+|[\-–—_\s]+$/g, '').trim()];
             }
 
             const isPlatform115 = projName.includes('115年度網路多媒體行銷平台案');
@@ -284,8 +284,8 @@
             });
 
             if (existingProj) {
-              subItems.push(...existingProj.items);
-              existingProj.items = [...new Set(subItems)];
+              // 關鍵修正：只合併進當天專案的清單，絕不修改當前這一行的 subItems 陣列
+              existingProj.items = [...new Set([...existingProj.items, ...subItems])];
             } else {
               scheduleByDate[d].push({
                 title: projName,
