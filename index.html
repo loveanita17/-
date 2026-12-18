@@ -12,7 +12,7 @@
   <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
     <header class="bg-indigo-900 text-white px-6 py-5">
       <h1 class="text-2xl font-bold tracking-wide">業務截圖排程格式化與整理工具</h1>
-      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.20)</p>
+      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.22)</p>
     </header>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-6">
@@ -119,6 +119,14 @@
       return notes;
     }
 
+    function formatSocialLabel(text) {
+      const cleaned = text.replace(/^(?:搭|含|加)\s*/, '').trim();
+      if (/新聞雲|分享雲|即新聞|旅遊雲/.test(cleaned) && !/^社群-/.test(cleaned)) {
+        return `社群-${cleaned}`;
+      }
+      return cleaned;
+    }
+
     function processData() {
       try {
         const raw = document.getElementById('rawInput').value;
@@ -160,17 +168,25 @@
           const materialNote = extractMaterialNote(clean);
           const extraNotes = extractExtraNotes(clean);
 
-          const hasTime = /(?:AM0?9(?::00)?|(?:每日)?早上?9點(?:起)?|09:00起?)/i.test(clean);
-          const timePrefix = hasTime ? '09:00起：' : '';
+          const exactTimeMatch = clean.match(/\b(\d{1,2}:\d{2})\s*(?:【[^】]+】)?/);
+          const scheduleTime = exactTimeMatch ? exactTimeMatch[1].padStart(5, '0') : '';
+          const hasDailyMorning = /(?:AM0?9(?::00)?|(?:每日)?早上?9點(?:起)?|09:00起?)/i.test(clean);
+          const timePrefix = hasDailyMorning ? '09:00起：' : '';
+
+          const draftTagMatch = clean.match(/【(一般文字撰稿|客供稿)】/);
+          const draftLabel = draftTagMatch
+            ? (draftTagMatch[1] === '一般文字撰稿' ? '新聞稿' : '客供稿')
+            : '';
 
           clean = clean
+            .replace(/^\d{1,2}:\d{2}\s*/g, '')
+            .replace(/【(一般文字撰稿|客供稿)】/g, '')
             .replace(/[\-\–—，,\s]*(?:天空)?\d{1,2}\/\d{1,2}要開預覽/g, '')
             .replace(/[\-\–—，,\s]*(?:每日)?早上?9點(?:起)?/g, '')
             .replace(/[\-\–—，,\s]*AM0?9(?::00)?/gi, '')
             .replace(/[\-\–—，,\s]*走期[：:][^\s]+/g, '')
             .trim();
 
-          clean = clean.replace(/【一般文字撰稿】/g, '新聞稿');
           clean = clean
             .replace(/M-?TOP\s*1/gi, '__MTOP1__')
             .replace(/M-?TOP\s*2/gi, '__MTOP2__');
@@ -213,7 +229,7 @@
 
           let subItems = [];
           if (isTravelIGPost) {
-            subItems.push((hasTime ? timePrefix : '') + `旅遊雲IG貼文(客供圖文)`);
+            subItems.push((timePrefix || '') + `旅遊雲IG貼文(客供圖文)`);
           } else if (isIG) {
             subItems.push(`新聞雲_IG限時動態 <span style="color: red;">(務必記得截圖，限動會於24小時後會不見)</span>`);
           } else if (clean.includes('AD、播吧、短影') || (clean.includes('影音廣編AD') && clean.includes('短影'))) {
@@ -242,33 +258,52 @@
               .map(p => p.replace(/^[\-–—_\s]+|[\-–—_\s]+$/g, '').trim())
               .filter(p => p && !/^第.*?篇$/.test(p));
 
-            if (parts.length === 0 && cleanedDetail) {
-              parts = [cleanedDetail.replace(/^[\-–—_\s]+|[\-–—_\s]+$/g, '').trim()];
-            }
+            if (draftLabel) {
+              const draftText = `${draftLabel}${chapterStr}${scheduleTime ? `－${scheduleTime}` : ''}${materialNote ? `-${materialNote}` : ''}`;
+              subItems.push(draftText);
 
-            const isPlatform115 = projName.includes('115年度網路多媒體行銷平台案');
-
-            parts.forEach(p => {
-              protectedPhrases.forEach((phrase, idx) => {
-                p = p.replace(`__PROTECTED_${idx}__`, phrase);
+              parts.forEach(p => {
+                protectedPhrases.forEach((phrase, idx) => {
+                  p = p.replace(`__PROTECTED_${idx}__`, phrase);
+                });
+                let socialItem = formatSocialLabel(p);
+                if (materialNote) {
+                  socialItem += `-${materialNote}`;
+                }
+                if (extraNotes.length > 0 && /天空|大看板/.test(p)) {
+                  socialItem += ` (${extraNotes.join('、')})`;
+                }
+                subItems.push(socialItem);
               });
+            } else {
+              if (parts.length === 0 && cleanedDetail) {
+                parts = [cleanedDetail.replace(/^[\-–—_\s]+|[\-–—_\s]+$/g, '').trim()];
+              }
 
-              let formatted = (hasTime ? timePrefix : '') + p;
-              if (chapterStr && !formatted.includes(chapterStr.trim())) {
-                formatted += chapterStr;
-              }
-              if (materialNote) {
-                formatted += isPlatform115 ? `--${materialNote}` : `-${materialNote}`;
-              }
-              if (extraNotes.length > 0 && /天空|大看板/.test(p)) {
-                formatted += ` (${extraNotes.join('、')})`;
-              }
-              subItems.push(formatted);
-            });
+              const isPlatform115 = projName.includes('115年度網路多媒體行銷平台案');
+
+              parts.forEach(p => {
+                protectedPhrases.forEach((phrase, idx) => {
+                  p = p.replace(`__PROTECTED_${idx}__`, phrase);
+                });
+
+                let formatted = (timePrefix ? timePrefix : '') + p;
+                if (chapterStr && !formatted.includes(chapterStr.trim())) {
+                  formatted += chapterStr;
+                }
+                if (materialNote) {
+                  formatted += isPlatform115 ? `--${materialNote}` : `-${materialNote}`;
+                }
+                if (extraNotes.length > 0 && /天空|大看板/.test(p)) {
+                  formatted += ` (${extraNotes.join('、')})`;
+                }
+                subItems.push(formatted);
+              });
+            }
           }
 
           if (subItems.length === 0) {
-            subItems.push((hasTime ? timePrefix : '') + clean);
+            subItems.push((timePrefix ? timePrefix : '') + clean);
           }
 
           subItems = subItems.map(item =>
