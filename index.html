@@ -12,7 +12,7 @@
   <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden border border-slate-200">
     <header class="bg-indigo-900 text-white px-6 py-5">
       <h1 class="text-2xl font-bold tracking-wide">業務截圖排程格式化與整理工具</h1>
-      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.22)</p>
+      <p class="text-indigo-200 text-sm mt-1">自動解析排程資料、日期篩選、格式轉換與 Word 檔匯出 (v2026.23)</p>
     </header>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 p-6">
@@ -170,7 +170,8 @@
 
           const exactTimeMatch = clean.match(/\b(\d{1,2}:\d{2})\s*(?:【[^】]+】)?/);
           const scheduleTime = exactTimeMatch ? exactTimeMatch[1].padStart(5, '0') : '';
-          const hasDailyMorning = /(?:AM0?9(?::00)?|(?:每日)?早上?9點(?:起)?|09:00起?)/i.test(clean);
+          const morningRegex = /(?:AM0?9(?::00)?|(?:每日)?早上?9點(?:起|開始)?|每日9點(?:起|開始)?|09:00起?)/i;
+          const hasDailyMorning = morningRegex.test(clean);
           const timePrefix = hasDailyMorning ? '09:00起：' : '';
 
           const draftTagMatch = clean.match(/【(一般文字撰稿|客供稿)】/);
@@ -182,7 +183,8 @@
             .replace(/^\d{1,2}:\d{2}\s*/g, '')
             .replace(/【(一般文字撰稿|客供稿)】/g, '')
             .replace(/[\-\–—，,\s]*(?:天空)?\d{1,2}\/\d{1,2}要開預覽/g, '')
-            .replace(/[\-\–—，,\s]*(?:每日)?早上?9點(?:起)?/g, '')
+            .replace(/[\-\–—，,\s]*(?:每日)?早上?9點(?:起|開始)?/g, '')
+            .replace(/[\-\–—，,\s]*每日9點(?:起|開始)?/g, '')
             .replace(/[\-\–—，,\s]*AM0?9(?::00)?/gi, '')
             .replace(/[\-\–—，,\s]*走期[：:][^\s]+/g, '')
             .trim();
